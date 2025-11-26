@@ -1,0 +1,55 @@
+package com.example.securemovielibrary.security;
+
+import com.example.securemovielibrary.model.User;
+import com.example.securemovielibrary.repository.UserRepository;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.util.List;
+
+@Component
+public class JwtAuthenticationFilter implements jakarta.servlet.Filter {
+
+    private final JwtUtils jwtUtils;
+    private final UserRepository userRepository;
+
+    public JwtAuthenticationFilter(JwtUtils jwtUtils, UserRepository userRepository) {
+        this.jwtUtils = jwtUtils;
+        this.userRepository = userRepository;
+    }
+
+    @Override
+    public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
+            throws IOException, ServletException {
+
+        HttpServletRequest request = (HttpServletRequest) req;
+        String header = request.getHeader("Authorization");
+
+        if (header != null && header.startsWith("Bearer ")) {
+            String token = header.substring(7);
+
+            if (jwtUtils.isValid(token)) {
+                String email = jwtUtils.getSubject(token);
+                User user = userRepository.findByEmail(email).orElse(null);
+
+                if (user != null) {
+                    var authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
+                    UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(user, null, List.of(authority));
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                }
+            }
+        }
+
+        chain.doFilter(req, res);
+    }
+}
+
